@@ -1,92 +1,253 @@
+
 <script setup>
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 
+const animalName = ref('')
 const animals = ref([])
-const isLoading = ref(true)
-const errorMessage = ref('')
+const loading = ref(false)
+const error = ref('')
 
-const animalNames = [
-    'hedgehog',
-    'rabbit',
-    'squirrel',
-    'frog',
-    'robin',
-    'blackbird',
-    'butterfly',
-    'bee',
-]
+const apiKey = 'kQPUzeFukh88oh5UYAxY1SXTnGh8XacWN4UJBHWy'
 
-onMounted(async () => {
-    const apiKey = import.meta.env.VITE_API_NINJAS_KEY
-
-    if (!apiKey) {
-        errorMessage.value = 'API-key ontbreekt. Voeg VITE_API_NINJAS_KEY toe aan .env.local.'
-        isLoading.value = false
+async function getAnimals() {
+    if (!animalName.value.trim()) {
+        error.value = 'Vul een diernaam in'
         return
     }
 
+    loading.value = true
+    error.value = ''
+    animals.value = []
+
     try {
-        const results = await Promise.all(
-            animalNames.map(async (name) => {
-                const url = new URL('https://api.api-ninjas.com/v1/animals')
-                url.searchParams.set('name', name)
-
-                const response = await fetch(url, {
-                    headers: { 'X-Api-Key': apiKey },
-                })
-
-                if (!response.ok) {
-                    throw new Error(`Animals API request failed (${response.status})`)
+        const response = await fetch(
+            `https://api.api-ninjas.com/v1/animals?name=${encodeURIComponent(animalName.value)}`,
+            {
+                method: 'GET',
+                headers: {
+                    'X-Api-Key': apiKey
                 }
-
-                const data = await response.json()
-                return Array.isArray(data) ? data[0] : null
-            }),
+            }
         )
 
-        animals.value = results.filter((animal) => animal && animal.name)
-
-        if (animals.value.length === 0) {
-            throw new Error('The Animals API returned no animals.')
+        if (!response.ok) {
+            throw new Error('Er is iets misgegaan met de API')
         }
-    } catch (error) {
-        console.error('Dieren konden niet worden geladen:', error)
-        errorMessage.value = 'Dieren konden niet worden geladen. Controleer je API-key en probeer opnieuw.'
+
+        const data = await response.json()
+
+        animals.value = data
+
+        if (data.length === 0) {
+            error.value = 'Geen dieren gevonden'
+        }
+
+    } catch (err) {
+        error.value = err.message
     } finally {
-        isLoading.value = false
+        loading.value = false
     }
-})
+}
 </script>
 
 <template>
-    <section class="container py-5">
-        <h2 class="text-light mb-4">Dieren in de tuin</h2>
+    <section class="animals-section">
+        <div class="animals-container">
+            <header class="animals-header">
+                <p class="eyebrow">Ontdek de natuur</p>
+                <h1>Dieren zoeken</h1>
+                <p class="intro">Ontdek meer over de dieren die onze tuin bezoeken.</p>
+            </header>
 
-        <p v-if="isLoading" class="text-light" role="status">Dieren laden...</p>
-        <p v-else-if="errorMessage" class="alert alert-danger" role="alert">
-            {{ errorMessage }}
-        </p>
+            <div class="search-form">
+                <input
+                    v-model="animalName"
+                    type="text"
+                    placeholder="Zoek een dier, bijvoorbeeld fox"
+                    aria-label="Naam van het dier"
+                    @keyup.enter="getAnimals"
+                >
 
-        <div v-else class="row g-4">
-            <div v-for="animal in animals" :key="animal.name" class="col-12 col-md-6 col-lg-4">
-                <article class="card h-100">
-                    <div class="card-body">
-                        <h3 class="card-title h5">{{ animal.name }}</h3>
-                        <p class="card-text mb-1">
-                            <strong>Habitat:</strong>
-                            {{ animal.characteristics?.habitat || 'Onbekend' }}
-                        </p>
-                        <p class="card-text mb-1">
-                            <strong>Voedsel:</strong>
-                            {{ animal.characteristics?.diet || 'Onbekend' }}
-                        </p>
-                        <p class="card-text mb-0">
-                            <strong>Locatie:</strong>
-                            {{ animal.locations?.join(', ') || 'Onbekend' }}
-                        </p>
-                    </div>
+                <button :disabled="loading" @click="getAnimals">
+                    {{ loading ? 'Zoeken...' : 'Zoeken' }}
+                </button>
+            </div>
+
+            <p v-if="loading" class="status-message">Dieren ophalen...</p>
+
+            <p v-if="error" class="status-message error-message">{{ error }}</p>
+
+            <div v-if="animals.length" class="animal-list">
+                <article v-for="animal in animals" :key="animal.name" class="animal-card">
+                    <h2>{{ animal.name }}</h2>
+
+                    <dl>
+                        <div>
+                            <dt>Wetenschappelijke naam</dt>
+                            <dd>{{ animal.taxonomy.scientific_name }}</dd>
+                        </div>
+                        <div>
+                            <dt>Leefgebied</dt>
+                            <dd>{{ animal.characteristics.habitat }}</dd>
+                        </div>
+                        <div>
+                            <dt>Voeding</dt>
+                            <dd>{{ animal.characteristics.diet }}</dd>
+                        </div>
+                        <div>
+                            <dt>Levensduur</dt>
+                            <dd>{{ animal.characteristics.lifespan }}</dd>
+                        </div>
+                    </dl>
                 </article>
             </div>
         </div>
     </section>
 </template>
+
+<style scoped>
+.animals-section {
+    padding: 48px 24px;
+}
+
+.animals-container {
+    width: min(100%, 900px);
+    margin: 0 auto;
+    padding: 40px;
+    color: #26332c;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 16%);
+}
+
+.animals-header {
+    margin-bottom: 28px;
+    text-align: center;
+}
+
+.eyebrow {
+    margin: 0 0 8px;
+    color: #54845e;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.animals-header h1 {
+    margin: 0;
+    font-size: clamp(1.8rem, 4vw, 2.4rem);
+}
+
+.intro {
+    margin: 10px 0 0;
+    color: #68736c;
+}
+
+.search-form {
+    display: flex;
+    gap: 12px;
+}
+
+.search-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 13px 16px;
+    color: #26332c;
+    background: #f7f9f7;
+    border: 1px solid #dce4dd;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.search-form input:focus {
+    border-color: #54845e;
+    outline: 3px solid rgb(84 132 94 / 18%);
+}
+
+.search-form button {
+    padding: 13px 22px;
+    color: #fff;
+    background: #477a52;
+    border: 0;
+    border-radius: 10px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 160ms ease;
+}
+
+.search-form button:hover:not(:disabled) {
+    background: #376441;
+}
+
+.search-form button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.status-message {
+    margin: 20px 0 0;
+    color: #68736c;
+    text-align: center;
+}
+
+.error-message {
+    color: #b42318;
+}
+
+.animal-list {
+    display: grid;
+    gap: 16px;
+    margin-top: 28px;
+}
+
+.animal-card {
+    padding: 22px;
+    background: #f7f9f7;
+    border: 1px solid #e6ece7;
+    border-radius: 14px;
+}
+
+.animal-card h2 {
+    margin: 0 0 18px;
+    color: #376441;
+    text-transform: capitalize;
+}
+
+.animal-card dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+}
+
+.animal-card dt {
+    margin-bottom: 4px;
+    color: #68736c;
+    font-size: 0.85rem;
+}
+
+.animal-card dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+    .animals-section {
+        padding: 28px 16px;
+    }
+
+    .animals-container {
+        padding: 28px 20px;
+    }
+
+    .search-form {
+        flex-direction: column;
+    }
+
+    .animal-card dl {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
